@@ -216,6 +216,8 @@ export const Stage: React.FC<StageProps> = ({
     const viewportRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
 
+    const masterContainerRef = useRef<HTMLDivElement>(null);
+
     // --- CAMERA STATE ---
     const [viewOffset, setViewOffset] = useState({ x: 0, y: 0 });
     const [zoom, setZoom] = useState(1);
@@ -228,7 +230,11 @@ export const Stage: React.FC<StageProps> = ({
     const zoomRef = React.useRef(zoom);
     const viewOffsetRef = React.useRef(viewOffset);
     zoomRef.current = zoom;
-    viewOffsetRef.current = viewOffset;
+    
+    // Sync ref when state changes externally (e.g. autoFit, centerOnTokenId)
+    useEffect(() => {
+        viewOffsetRef.current = viewOffset;
+    }, [viewOffset]);
 
     // --- ACTOR MOVEMENT STATE ---
     const [movingTokenId, setMovingTokenId] = useState<string | null>(null);
@@ -237,11 +243,12 @@ export const Stage: React.FC<StageProps> = ({
     // --- DRAG STATE ---
     const [draggingTokenId, setDraggingTokenId] = useState<string | null>(null); // For Actors (Grid Snap)
     const [draggingPropId, setDraggingPropId] = useState<string | null>(null); // For Props (Free Move)
+    const activeDragPosRef = useRef<{ id: string, x: number, y: number } | null>(null);
 
     const [isSpaceDown, setIsSpaceDown] = useState(false);
     const [isMoveMapMode, setIsMoveMapMode] = useState(false); // Move map background mode
-    const [mapOffsetDragStart, setMapOffsetDragStart] = useState<{ x: number, y: number } | null>(null);
-    const [mousePixelPos, setMousePixelPos] = useState({ x: 0, y: 0 });
+    const [mapOffsetDragStart, setMapOffsetDragStart] = useState<{ x: number, y: number, startOffsetX: number, startOffsetY: number } | null>(null);
+    const mousePixelPosRef = useRef({ x: 0, y: 0 });
     const [hoveredTargetTokenId, setHoveredTargetTokenId] = useState<string | null>(null);
 
     // --- MEASUREMENT STATE ---
@@ -260,10 +267,62 @@ export const Stage: React.FC<StageProps> = ({
     const [resizingTokenId, setResizingTokenId] = useState<string | null>(null);
 
     const [mapImage, setMapImage] = useState<HTMLImageElement | null>(null);
-    const [, setCursorPos] = useState({ x: 0, y: 0 });
 
     const mapWidth = mapImage ? mapImage.width : 2000;
     const mapHeight = mapImage ? mapImage.height : 2000;
+
+    // --- CACHED GRID CANVAS ---
+    const cachedGridCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+    useEffect(() => {
+        if (!mapWidth || !mapHeight) return;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = mapWidth;
+        canvas.height = mapHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        if (gridConfig.opacity > 0) {
+            ctx.beginPath();
+            ctx.strokeStyle = gridConfig.color;
+            ctx.lineWidth = 2; // Fixed width for cached grid
+            ctx.globalAlpha = gridConfig.opacity;
+
+            if (gridConfig.gridType === 'hex') {
+                const hexSize = gridConfig.size / 2;
+                const hexWidth = hexSize * 2;
+                const hexHeight = Math.sqrt(3) * hexSize;
+
+                const cols = Math.ceil(mapWidth / (hexWidth * 0.75)) + 1;
+                const rows = Math.ceil(mapHeight / hexHeight) + 1;
+
+                for (let col = -1; col <= cols; col++) {
+                    for (let row = -1; row <= rows; row++) {
+                        const x = col * hexWidth * 0.75;
+                        const y = row * hexHeight + (Math.abs(col) % 2 === 1 ? hexHeight / 2 : 0);
+
+                        ctx.beginPath();
+                        for (let i = 0; i < 6; i++) {
+                            const angle = (Math.PI / 3) * i;
+                            const hx = x + hexSize * Math.cos(angle);
+                            const hy = y + hexSize * Math.sin(angle);
+                            if (i === 0) ctx.moveTo(hx, hy);
+                            else ctx.lineTo(hx, hy);
+                        }
+                        ctx.closePath();
+                        ctx.stroke();
+                    }
+                }
+            } else {
+                for (let x = 0; x <= mapWidth; x += gridConfig.size) { ctx.moveTo(x, 0); ctx.lineTo(x, mapHeight); }
+                for (let y = 0; y <= mapHeight; y += gridConfig.size) { ctx.moveTo(0, y); ctx.lineTo(mapWidth, y); }
+                ctx.stroke();
+            }
+        }
+
+        cachedGridCanvasRef.current = canvas;
+    }, [mapWidth, mapHeight, gridConfig]);
 
     // --- 1. LOAD MAP IMAGE ---
     // PERF: Only reload when URL actually changes, not on every mapAsset object reference change
@@ -461,55 +520,9 @@ export const Stage: React.FC<StageProps> = ({
         ctx.save();
         ctx.clearRect(0, 0, mapWidth, mapHeight);
 
-        // DRAW MAP with offset
-        if (mapImage) {
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = (isMobileDevice || autoFitMap) ? 'low' : 'medium';
-            ctx.drawImage(mapImage, mapOffset.x, mapOffset.y);
-        }
-
         // DRAW GRID (skip during active touch AND skip entirely on web player view for perf)
-        if (gridConfig.opacity > 0 && !isTouchActiveRef.current && !autoFitMap) {
-            ctx.beginPath();
-            ctx.strokeStyle = gridConfig.color;
-            ctx.lineWidth = 1 / zoom;
-            ctx.globalAlpha = gridConfig.opacity;
-
-            if (gridConfig.gridType === 'hex') {
-                // HEXAGONAL GRID (flat-top hexagons)
-                const hexSize = gridConfig.size / 2;
-                const hexWidth = hexSize * 2;
-                const hexHeight = Math.sqrt(3) * hexSize;
-
-                const cols = Math.ceil(mapWidth / (hexWidth * 0.75)) + 1;
-                const rows = Math.ceil(mapHeight / hexHeight) + 1;
-
-                for (let col = -1; col <= cols; col++) {
-                    for (let row = -1; row <= rows; row++) {
-                        const x = col * hexWidth * 0.75;
-                        const y = row * hexHeight + (Math.abs(col) % 2 === 1 ? hexHeight / 2 : 0);
-
-                        // Draw hexagon
-                        ctx.beginPath();
-                        for (let i = 0; i < 6; i++) {
-                            const angle = (Math.PI / 3) * i;
-                            const hx = x + hexSize * Math.cos(angle);
-                            const hy = y + hexSize * Math.sin(angle);
-                            if (i === 0) ctx.moveTo(hx, hy);
-                            else ctx.lineTo(hx, hy);
-                        }
-                        ctx.closePath();
-                        ctx.stroke();
-                    }
-                }
-            } else {
-                // SQUARE GRID
-                for (let x = 0; x <= mapWidth; x += gridConfig.size) { ctx.moveTo(x, 0); ctx.lineTo(x, mapHeight); }
-                for (let y = 0; y <= mapHeight; y += gridConfig.size) { ctx.moveTo(0, y); ctx.lineTo(mapWidth, y); }
-                ctx.stroke();
-            }
-
-            ctx.globalAlpha = 1.0;
+        if (gridConfig.opacity > 0 && !isTouchActiveRef.current && !autoFitMap && cachedGridCanvasRef.current) {
+            ctx.drawImage(cachedGridCanvasRef.current, 0, 0);
         }
 
         // DRAW COMBAT RANGE
@@ -541,8 +554,8 @@ export const Stage: React.FC<StageProps> = ({
                 const attackerBounds = getTokenPixelBounds(attacker);
                 const startX = attackerBounds.x + attackerBounds.w / 2;
                 const startY = attackerBounds.y + attackerBounds.h / 2;
-                let endX = mousePixelPos.x;
-                let endY = mousePixelPos.y;
+                let endX = mousePixelPosRef.current.x;
+                let endY = mousePixelPosRef.current.y;
 
                 if (hoveredTargetTokenId) {
                     const target = actors.find(t => t.id === hoveredTargetTokenId);
@@ -652,7 +665,7 @@ export const Stage: React.FC<StageProps> = ({
 
         ctx.restore();
 
-    }, [autoFitMap, mapImage, zoom, gridConfig, hoveredRange, selectedTokenId, visibleTokens, interactionMode, movingTokenId, ghostPos, isMeasuring, measureStart, measureEnd, movementHistory, mousePixelPos, hoveredTargetTokenId, targetingRange, mapWidth, mapHeight, mapOffset]);
+    }, [autoFitMap, zoom, gridConfig, hoveredRange, selectedTokenId, visibleTokens, interactionMode, movingTokenId, ghostPos, isMeasuring, measureStart, measureEnd, movementHistory, hoveredTargetTokenId, targetingRange, mapWidth, mapHeight]);
 
     // Sync canvas with DOM: useLayoutEffect draws canvas BEFORE browser paint,
     // so map (canvas) and tokens (CSS transform) always appear in the same frame.
@@ -813,7 +826,7 @@ export const Stage: React.FC<StageProps> = ({
 
         // 3. MOVE MAP MODE - Drag to reposition background
         if (e.button === 0 && isMoveMapMode) {
-            setMapOffsetDragStart({ x: e.clientX, y: e.clientY });
+            setMapOffsetDragStart({ x: e.clientX, y: e.clientY, startOffsetX: mapOffset.x, startOffsetY: mapOffset.y });
             return;
         }
 
@@ -868,101 +881,150 @@ export const Stage: React.FC<StageProps> = ({
         }
     };
 
+    const mouseMotionRafRef = useRef<number | null>(null);
+
     const handleMouseMove = (e: React.MouseEvent) => {
-        if (!viewportRef.current) return;
-        const rect = viewportRef.current.getBoundingClientRect();
-        const rawX = (e.clientX - rect.left - viewOffset.x) / zoom;
-        const rawY = (e.clientY - rect.top - viewOffset.y) / zoom;
-        setMousePixelPos({ x: rawX, y: rawY });
-
-        const gridPos = pixelToGrid(rawX, rawY);
-        setCursorPos({ x: gridPos.x, y: gridPos.y });
-
-        // Targeting Snap
-        if (interactionMode === 'TARGETING') {
-            const targetToken = actors.find(t => isPointInToken(rawX, rawY, t));
-            if (targetToken && targetToken.id !== selectedTokenId) {
-                setHoveredTargetTokenId(targetToken.id);
-            } else {
-                setHoveredTargetTokenId(null);
-            }
-        }
-
-        // DRAWING UPDATE
-        if (isDrawing && currentDrawing) {
-            const updatedDrawing = { ...currentDrawing };
-
-            if (currentDrawing.type === 'freehand') {
-                // Add point to freehand path
-                updatedDrawing.points = [...currentDrawing.points, { x: rawX, y: rawY }];
-            } else {
-                // For shapes (rectangle, circle, line), update the second point
-                updatedDrawing.points = [currentDrawing.points[0], { x: rawX, y: rawY }];
-            }
-
-            setCurrentDrawing(updatedDrawing);
-            return;
-        }
-
-        if (interactionMode === 'FOG_EDIT') return;
-        if (interactionMode === 'MOVEMENT_PLANNING') { setGhostPos({ x: gridPos.x, y: gridPos.y }); return; }
-        if (isMeasuring) { setMeasureEnd({ x: rawX, y: rawY }); return; }
         if (isPanning) {
             e.preventDefault();
-            setViewOffset({
-                x: e.clientX - dragStart.x,
-                y: e.clientY - dragStart.y
-            });
-            return;
         }
 
-        // Move Map - Drag background image
-        if (isMoveMapMode && mapOffsetDragStart) {
-            e.preventDefault();
-            const dx = (e.clientX - mapOffsetDragStart.x) / zoom;
-            const dy = (e.clientY - mapOffsetDragStart.y) / zoom;
-            onMapOffsetChange({
-                x: mapOffset.x + dx,
-                y: mapOffset.y + dy
-            });
-            setMapOffsetDragStart({ x: e.clientX, y: e.clientY }); // Update for smooth dragging
-            return;
+        const clientX = e.clientX;
+        const clientY = e.clientY;
+
+        if (mouseMotionRafRef.current !== null) {
+            cancelAnimationFrame(mouseMotionRafRef.current);
         }
 
-        // Resize
-        if (resizingTokenId) {
-            const token = visibleTokens.find(t => t.id === resizingTokenId);
-            if (token) {
-                const centerX = token.x * gridConfig.size + (token.size * gridConfig.size) / 2;
-                const centerY = token.y * gridConfig.size + (token.size * gridConfig.size) / 2;
-                const dist = Math.max(Math.abs(rawX - centerX), Math.abs(rawY - centerY));
-                let newSize = Math.round(((dist * 2) / gridConfig.size) * 2) / 2;
-                newSize = Math.max(0.5, Math.min(10, newSize));
-                if (newSize !== token.size) onUpdateToken({ ...token, size: newSize });
+        mouseMotionRafRef.current = requestAnimationFrame(() => {
+            mouseMotionRafRef.current = null;
+            if (!viewportRef.current) return;
+            const rect = viewportRef.current.getBoundingClientRect();
+            
+            const currentZoom = zoomRef.current;
+            const currentOffset = viewOffsetRef.current;
+
+            const rawX = (clientX - rect.left - currentOffset.x) / currentZoom;
+            const rawY = (clientY - rect.top - currentOffset.y) / currentZoom;
+            mousePixelPosRef.current = { x: rawX, y: rawY };
+
+            const gridPos = pixelToGrid(rawX, rawY);
+
+            // Targeting Snap
+            if (interactionMode === 'TARGETING') {
+                const targetToken = actors.find(t => isPointInToken(rawX, rawY, t));
+                if (targetToken && targetToken.id !== selectedTokenId) {
+                    setHoveredTargetTokenId(targetToken.id);
+                } else if (!targetToken) {
+                    setHoveredTargetTokenId(null);
+                }
+                draw(); // Trigger canvas redraw for targeting line
             }
-            return;
-        }
 
-        // Drag Actor (Grid Snap)
-        if (draggingTokenId && interactionMode === 'IDLE') {
-            const token = actors.find(t => t.id === draggingTokenId);
-            if (token && (token.x !== gridPos.x || token.y !== gridPos.y)) {
-                onUpdateToken({ ...token, x: gridPos.x, y: gridPos.y });
-            }
-        }
+            // DRAWING UPDATE
+            if (isDrawing && currentDrawing) {
+                const updatedDrawing = { ...currentDrawing };
 
-        // Drag Prop (Free Move)
-        if (draggingPropId && interactionMode === 'IDLE') {
-            const prop = props.find(t => t.id === draggingPropId);
-            if (prop) {
-                // Calculate coordinate based on top-left
-                // We center the grab on the mouse for smoother feel? No, simple offset is safer for now.
-                // Just converting raw pixel to grid coordinate (float)
-                const floatX = (rawX - (prop.size * gridConfig.size / 2)) / gridConfig.size;
-                const floatY = (rawY - (prop.size * gridConfig.size / 2)) / gridConfig.size;
-                onUpdateToken({ ...prop, x: floatX, y: floatY });
+                if (currentDrawing.type === 'freehand') {
+                    // Add point to freehand path
+                    updatedDrawing.points = [...currentDrawing.points, { x: rawX, y: rawY }];
+                } else {
+                    // For shapes (rectangle, circle, line), update the second point
+                    updatedDrawing.points = [currentDrawing.points[0], { x: rawX, y: rawY }];
+                }
+
+                setCurrentDrawing(updatedDrawing);
+                return;
             }
-        }
+
+            if (interactionMode === 'FOG_EDIT') return;
+            if (interactionMode === 'MOVEMENT_PLANNING') { setGhostPos({ x: gridPos.x, y: gridPos.y }); return; }
+            if (isMeasuring) { setMeasureEnd({ x: rawX, y: rawY }); return; }
+            if (isPanning) {
+                const newX = clientX - dragStart.x;
+                const newY = clientY - dragStart.y;
+                viewOffsetRef.current = { x: newX, y: newY };
+                if (masterContainerRef.current) {
+                    masterContainerRef.current.style.transform = `translate(${newX}px, ${newY}px) scale(${currentZoom})`;
+                }
+                return;
+            }
+
+            // Move Map - Drag background image
+            if (isMoveMapMode && mapOffsetDragStart) {
+                const dx = (clientX - mapOffsetDragStart.x) / currentZoom;
+                const dy = (clientY - mapOffsetDragStart.y) / currentZoom;
+                onMapOffsetChange({
+                    x: mapOffsetDragStart.startOffsetX + dx,
+                    y: mapOffsetDragStart.startOffsetY + dy
+                });
+                return;
+            }
+
+            // Resize
+            if (resizingTokenId) {
+                const token = visibleTokens.find(t => t.id === resizingTokenId);
+                if (token) {
+                    const centerX = token.x * gridConfig.size + (token.size * gridConfig.size) / 2;
+                    const centerY = token.y * gridConfig.size + (token.size * gridConfig.size) / 2;
+                    const dist = Math.max(Math.abs(rawX - centerX), Math.abs(rawY - centerY));
+                    let newSize = Math.round(((dist * 2) / gridConfig.size) * 2) / 2;
+                    newSize = Math.max(0.5, Math.min(10, newSize));
+                    if (newSize !== token.size) onUpdateToken({ ...token, size: newSize });
+                }
+                return;
+            }
+
+            // Drag Actor (Grid Snap)
+            if (draggingTokenId && interactionMode === 'IDLE') {
+                const token = actors.find(t => t.id === draggingTokenId);
+                if (token && (token.x !== gridPos.x || token.y !== gridPos.y)) {
+                    const el = document.getElementById(`entity-${token.id}`);
+                    if (el) {
+                        const pixelPos = gridToPixel(gridPos.x, gridPos.y);
+                        let left, top;
+                        if (gridConfig.gridType === 'hex') {
+                            const tokenSizePx = token.size * gridConfig.size;
+                            left = pixelPos.x - tokenSizePx / 2;
+                            top = pixelPos.y - tokenSizePx / 2;
+                        } else {
+                            left = pixelPos.x;
+                            top = pixelPos.y;
+                        }
+                        el.style.left = `${left}px`;
+                        el.style.top = `${top}px`;
+                    }
+                    activeDragPosRef.current = { id: token.id, x: gridPos.x, y: gridPos.y };
+                }
+            }
+
+            // Drag Prop (Free Move)
+            if (draggingPropId && interactionMode === 'IDLE') {
+                const prop = props.find(t => t.id === draggingPropId);
+                if (prop) {
+                    const tokenSizePx = prop.size * gridConfig.size;
+                    let floatX, floatY;
+                    
+                    if (gridConfig.gridType === 'hex') {
+                        const hexSize = gridConfig.size / 2;
+                        const hexWidth = hexSize * 2;
+                        const hexHeight = Math.sqrt(3) * hexSize;
+                        floatX = rawX / (hexWidth * 0.75);
+                        const offset = Math.abs(Math.round(floatX)) % 2 === 1 ? hexHeight / 2 : 0;
+                        floatY = (rawY - offset) / hexHeight;
+                    } else {
+                        floatX = (rawX - tokenSizePx / 2) / gridConfig.size;
+                        floatY = (rawY - tokenSizePx / 2) / gridConfig.size;
+                    }
+                    
+                    const el = document.getElementById(`entity-${prop.id}`);
+                    if (el) {
+                        el.style.left = `${rawX - tokenSizePx / 2}px`;
+                        el.style.top = `${rawY - tokenSizePx / 2}px`;
+                    }
+                    activeDragPosRef.current = { id: prop.id, x: floatX, y: floatY };
+                }
+            }
+        });
     };
 
     const handleMouseUp = () => {
@@ -981,9 +1043,24 @@ export const Stage: React.FC<StageProps> = ({
         setIsMeasuring(false);
         setMeasureStart(null);
         setMeasureEnd(null);
+        
+        if (isPanning) {
+            setViewOffset(viewOffsetRef.current);
+        }
         setIsPanning(false);
+        
+        if (activeDragPosRef.current) {
+            const { id, x, y } = activeDragPosRef.current;
+            const token = visibleTokens.find(t => t.id === id);
+            if (token) {
+                onUpdateToken({ ...token, x, y });
+            }
+        }
+        
         setDraggingTokenId(null);
         setDraggingPropId(null); // Release Prop
+        activeDragPosRef.current = null;
+        
         setResizingTokenId(null);
         setMapOffsetDragStart(null); // Release map drag
     };
@@ -1045,10 +1122,13 @@ export const Stage: React.FC<StageProps> = ({
             const mouseX = e.clientX - rect.left;
             const mouseY = e.clientY - rect.top;
             const scaleChange = newZoom - zoom;
-            setViewOffset(prev => ({
-                x: prev.x - ((mouseX - prev.x) / zoom) * scaleChange,
-                y: prev.y - ((mouseY - prev.y) / zoom) * scaleChange
-            }));
+            
+            const prev = viewOffsetRef.current;
+            const newX = prev.x - ((mouseX - prev.x) / zoom) * scaleChange;
+            const newY = prev.y - ((mouseY - prev.y) / zoom) * scaleChange;
+            
+            viewOffsetRef.current = { x: newX, y: newY };
+            setViewOffset({ x: newX, y: newY });
         }
         setZoom(newZoom);
     };
@@ -1137,7 +1217,9 @@ export const Stage: React.FC<StageProps> = ({
         const ts = touchStateRef.current;
 
         // RAF throttle: skip if a frame is already pending
-        if (ts.rafId !== null) return;
+        if (ts.rafId !== null) {
+            cancelAnimationFrame(ts.rafId);
+        }
 
         ts.rafId = requestAnimationFrame(() => {
             ts.rafId = null;
@@ -1163,23 +1245,58 @@ export const Stage: React.FC<StageProps> = ({
                     if (draggingTokenId) {
                         const token = actors.find(t => t.id === draggingTokenId);
                         if (token && (token.x !== gridPos.x || token.y !== gridPos.y)) {
-                            onUpdateToken({ ...token, x: gridPos.x, y: gridPos.y });
+                            const el = document.getElementById(`entity-${token.id}`);
+                            if (el) {
+                                const pixelPos = gridToPixel(gridPos.x, gridPos.y);
+                                let left, top;
+                                if (gridConfig.gridType === 'hex') {
+                                    const tokenSizePx = token.size * gridConfig.size;
+                                    left = pixelPos.x - tokenSizePx / 2;
+                                    top = pixelPos.y - tokenSizePx / 2;
+                                } else {
+                                    left = pixelPos.x;
+                                    top = pixelPos.y;
+                                }
+                                el.style.left = `${left}px`;
+                                el.style.top = `${top}px`;
+                            }
+                            activeDragPosRef.current = { id: token.id, x: gridPos.x, y: gridPos.y };
                         }
                     }
                     if (draggingPropId) {
                         const prop = props.find(t => t.id === draggingPropId);
                         if (prop) {
-                            const floatX = (rawX - (prop.size * gridConfig.size / 2)) / gridConfig.size;
-                            const floatY = (rawY - (prop.size * gridConfig.size / 2)) / gridConfig.size;
-                            onUpdateToken({ ...prop, x: floatX, y: floatY });
+                            const tokenSizePx = prop.size * gridConfig.size;
+                            let floatX, floatY;
+                            
+                            if (gridConfig.gridType === 'hex') {
+                                const hexSize = gridConfig.size / 2;
+                                const hexWidth = hexSize * 2;
+                                const hexHeight = Math.sqrt(3) * hexSize;
+                                floatX = rawX / (hexWidth * 0.75);
+                                const offset = Math.abs(Math.round(floatX)) % 2 === 1 ? hexHeight / 2 : 0;
+                                floatY = (rawY - offset) / hexHeight;
+                            } else {
+                                floatX = (rawX - tokenSizePx / 2) / gridConfig.size;
+                                floatY = (rawY - tokenSizePx / 2) / gridConfig.size;
+                            }
+                            
+                            const el = document.getElementById(`entity-${prop.id}`);
+                            if (el) {
+                                el.style.left = `${rawX - tokenSizePx / 2}px`;
+                                el.style.top = `${rawY - tokenSizePx / 2}px`;
+                            }
+                            activeDragPosRef.current = { id: prop.id, x: floatX, y: floatY };
                         }
                     }
                 } else if (ts.isTouchPanning && ts.panAnchor && ts.panStartTouch) {
                     // Direct offset calculation — no stale state issues
-                    setViewOffset({
-                        x: ts.panAnchor.x + (touch.clientX - ts.panStartTouch.x),
-                        y: ts.panAnchor.y + (touch.clientY - ts.panStartTouch.y)
-                    });
+                    const newX = ts.panAnchor.x + (touch.clientX - ts.panStartTouch.x);
+                    const newY = ts.panAnchor.y + (touch.clientY - ts.panStartTouch.y);
+                    viewOffsetRef.current = { x: newX, y: newY };
+                    if (masterContainerRef.current) {
+                        masterContainerRef.current.style.transform = `translate(${newX}px, ${newY}px) scale(${curZoom})`;
+                    }
                 }
 
                 ts.lastTouchPos = { x: touch.clientX, y: touch.clientY };
@@ -1206,10 +1323,14 @@ export const Stage: React.FC<StageProps> = ({
                     const panDx = newCenter.x - ts.lastPinchCenter.x;
                     const panDy = newCenter.y - ts.lastPinchCenter.y;
 
-                    setViewOffset(prev => ({
-                        x: prev.x - ((cx - prev.x) / curZoom) * scaleChange + panDx,
-                        y: prev.y - ((cy - prev.y) / curZoom) * scaleChange + panDy
-                    }));
+                    const prev = viewOffsetRef.current;
+                    const newX = prev.x - ((cx - prev.x) / curZoom) * scaleChange + panDx;
+                    const newY = prev.y - ((cy - prev.y) / curZoom) * scaleChange + panDy;
+                    viewOffsetRef.current = { x: newX, y: newY };
+                    if (masterContainerRef.current) {
+                        masterContainerRef.current.style.transform = `translate(${newX}px, ${newY}px) scale(${newZoom})`;
+                    }
+                    setViewOffset({ x: newX, y: newY });
                 }
 
                 setZoom(newZoom);
@@ -1254,8 +1375,22 @@ export const Stage: React.FC<StageProps> = ({
         ts.panAnchor = null;
         ts.panStartTouch = null;
         ts.movedFar = false;
+        
+        if (activeDragPosRef.current) {
+            const { id, x, y } = activeDragPosRef.current;
+            const token = visibleTokens.find(t => t.id === id);
+            if (token) {
+                 onUpdateToken({ ...token, x, y });
+            }
+        }
+        
         setDraggingTokenId(null);
         setDraggingPropId(null);
+        activeDragPosRef.current = null;
+        
+        if (ts.isTouchPanning) {
+            setViewOffset(viewOffsetRef.current);
+        }
         setIsPanning(false);
     };
 
@@ -1326,6 +1461,7 @@ export const Stage: React.FC<StageProps> = ({
         >
             {/* MASTER CONTAINER: Holds all layers and applies global camera transform */}
             <div
+                ref={masterContainerRef}
                 className="absolute origin-top-left will-change-transform z-0"
                 style={{
                     transform: `translate(${viewOffset.x}px, ${viewOffset.y}px) scale(${zoom})`,
@@ -1333,6 +1469,22 @@ export const Stage: React.FC<StageProps> = ({
                     height: mapHeight
                 }}
             >
+                {/* 0. MAP IMAGE LAYER */}
+                {mapImage && (
+                    <img 
+                        src={mapImage.src} 
+                        alt="Map Background"
+                        className="absolute pointer-events-none"
+                        style={{ 
+                            left: mapOffset.x, 
+                            top: mapOffset.y,
+                            width: mapWidth,
+                            height: mapHeight,
+                            zIndex: -1
+                        }}
+                    />
+                )}
+
                 {/* 1. MAP & GRID LAYER */}
                 <canvas
                     ref={canvasRef}

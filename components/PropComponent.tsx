@@ -31,7 +31,7 @@ const getInteractiveIcon = (iconType?: string, size: number = 24) => {
   }
 };
 
-export const PropComponent: React.FC<PropComponentProps> = ({
+export const PropComponent: React.FC<PropComponentProps> = React.memo(({
   token,
   imageUrl,
   gridSize,
@@ -70,6 +70,7 @@ export const PropComponent: React.FC<PropComponentProps> = ({
 
   return (
     <div
+      id={`entity-${token.id}`}
       className="absolute cursor-pointer hover:scale-105 transition-all group"
       style={{
         left,
@@ -145,4 +146,9 @@ export const PropComponent: React.FC<PropComponentProps> = ({
       </div>
     </div>
   );
-};
+}, (prev, next) => {
+  return prev.token === next.token &&
+         prev.imageUrl === next.imageUrl &&
+         prev.gridSize === next.gridSize &&
+         prev.gridType === next.gridType;
+});

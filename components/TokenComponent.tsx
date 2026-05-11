@@ -13,7 +13,7 @@ interface TokenComponentProps {
   onPreview?: (tokenId: string | null) => void; // Token preview on hold
 }
 
-export const TokenComponent: React.FC<TokenComponentProps> = ({
+export const TokenComponent: React.FC<TokenComponentProps> = React.memo(({
   token,
   imageUrl,
   gridSize,
@@ -48,6 +48,7 @@ export const TokenComponent: React.FC<TokenComponentProps> = ({
 
   return (
     <div
+      id={`entity-${token.id}`}
       className={`absolute transition-all duration-75 group`}
       style={{
         left,
@@ -123,4 +124,10 @@ export const TokenComponent: React.FC<TokenComponentProps> = ({
       </div>
     </div>
   );
-};
+}, (prev, next) => {
+  return prev.token === next.token &&
+         prev.imageUrl === next.imageUrl &&
+         prev.gridSize === next.gridSize &&
+         prev.gridType === next.gridType &&
+         prev.isSelected === next.isSelected;
+});
