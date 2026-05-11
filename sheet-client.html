@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Character Sheet - Loading...</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@400;600;700&family=Cinzel:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--gold:#d4af37;--gold-dark:#b8941e;--gold-light:#f4e5b0;--navy:#1a1a2e;--navy-light:#252540;--card:#2a2a45}
+body{font-family:'Noto Serif',Georgia,serif;background:linear-gradient(160deg,#0f0f1e,#1a1a2e,#0f0f1e);color:#e2e8f0;min-height:100vh;padding:.75rem}
+#loading{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:80vh}
+#loading h2{font-family:'Cinzel',serif;color:var(--gold);margin-bottom:1rem}
+.spinner{width:40px;height:40px;border:3px solid #333;border-top-color:var(--gold);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#error{display:none;color:#ef4444;text-align:center;padding:2rem}
+#sheet{display:none;max-width:640px;margin:0 auto}
+.hdr{background:var(--navy-light);border:2px solid var(--gold-dark);border-radius:12px;padding:1rem;margin-bottom:.75rem;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,.4)}
+.cn{font-family:'Cinzel',serif;font-size:1.6rem;font-weight:700;color:var(--gold);text-shadow:0 0 12px rgba(212,175,55,.4)}
+.ci{font-size:.8rem;color:#94a3b8;margin-top:4px}
+.live{display:inline-flex;align-items:center;gap:6px;background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.3);border-radius:20px;padding:3px 12px;font-size:.65rem;color:#86efac;margin-top:6px}
+.ld{width:8px;height:8px;border-radius:50%;background:#22c55e;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.hp-c{background:var(--navy-light);border:2px solid;border-radius:12px;padding:.75rem;margin-bottom:.75rem;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+.hp-l{font-family:'Cinzel',serif;font-size:.7rem;letter-spacing:2px;color:var(--gold);text-align:center;margin-bottom:6px}
+.hp-bo{height:26px;background:#0f0f1e;border-radius:13px;overflow:hidden;border:1px solid #334155;position:relative}
+.hp-bi{height:100%;border-radius:13px;transition:width .6s ease,background .6s ease}
+.hp-t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Cinzel',serif;font-weight:700;font-size:.9rem;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.hp-n{display:flex;justify-content:space-around;margin-top:6px;font-size:.7rem}
+.hp-nl{color:#64748b;text-transform:uppercase;font-size:.55rem;letter-spacing:.5px}
+.hp-nv{font-family:'Cinzel',serif;font-weight:700;font-size:1rem}
+.sg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:.75rem}
+.sc{background:var(--navy-light);border:2px solid var(--gold-dark);border-radius:10px;padding:.6rem .4rem;text-align:center;transition:all .2s}
+.sc:hover{border-color:var(--gold);box-shadow:0 0 12px rgba(212,175,55,.2)}
+.sa{font-family:'Cinzel',serif;font-size:.6rem;color:var(--gold-light);letter-spacing:1px}
+.sm{font-family:'Cinzel',serif;font-size:1.4rem;font-weight:700;color:var(--gold);text-shadow:0 0 8px rgba(212,175,55,.4)}
+.ss{font-size:.65rem;color:#64748b}
+.cr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:.75rem}
+.cc{background:var(--card);border:1px solid #3a3a5c;border-radius:10px;padding:.6rem;text-align:center}
+.cv{font-family:'Cinzel',serif;font-size:1.2rem;font-weight:700;color:#fff}
+.cl{font-size:.55rem;color:#64748b;text-transform:uppercase;letter-spacing:.5px}
+.sec{background:var(--navy-light);border:1px solid var(--gold-dark);border-radius:10px;margin-bottom:.75rem;overflow:hidden}
+.st{font-family:'Cinzel',serif;font-size:.65rem;letter-spacing:1.5px;color:var(--gold);text-align:center;padding:6px;border-bottom:1px solid var(--gold-dark);background:rgba(212,175,55,.08)}
+.sb{padding:.6rem}
+.si{display:flex;align-items:center;justify-content:space-between;padding:3px 6px;font-size:.7rem;border-radius:3px}
+.si:nth-child(odd){background:rgba(255,255,255,.02)}
+.sd{width:7px;height:7px;border-radius:50%;border:1.5px solid #475569;margin-right:6px;flex-shrink:0}
+.sd.a{background:var(--gold);border-color:var(--gold);box-shadow:0 0 4px rgba(212,175,55,.5)}
+.sn{flex:1;color:#94a3b8;text-transform:capitalize}
+.sn.p{color:var(--gold);font-weight:700}
+.smod{font-family:'Cinzel',serif;font-weight:700;min-width:24px;text-align:right}
+.smod.p{color:var(--gold)}
+.em{font-size:.7rem;color:#475569;font-style:italic;text-align:center;padding:8px}
+.ct{padding:3px 8px;border-radius:10px;font-size:.65rem;font-weight:700;display:inline-block;margin:2px}
+.ii{display:flex;align-items:center;gap:6px;padding:4px 6px;font-size:.7rem;border-bottom:1px solid rgba(255,255,255,.05)}
+.ie{color:#22c55e;font-size:.55rem;font-weight:700;text-transform:uppercase}
+.tabs{display:flex;border-bottom:1px solid var(--gold-dark);margin-bottom:.75rem;overflow-x:auto}
+.tab{flex:1;padding:8px 4px;font-size:.65rem;font-weight:700;text-align:center;color:#64748b;cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;white-space:nowrap}
+.tab.active{color:var(--gold);border-bottom-color:var(--gold);background:rgba(212,175,55,.06)}
+.tab:hover{color:var(--gold-light)}
+.tp{display:none}.tp.active{display:block}
+.spell{background:rgba(15,15,30,.6);padding:.5rem;border-radius:6px;border:1px solid #2d2d4a;margin-bottom:6px;font-size:.7rem}
+.spell-name{font-weight:700;color:var(--gold);font-size:.75rem}
+.spell-meta{color:#64748b;font-size:.6rem;margin-top:2px}
+.spell-desc{color:#94a3b8;margin-top:4px;font-size:.65rem;line-height:1.4}
+.feat{background:rgba(15,15,30,.6);padding:.5rem;border-radius:6px;border:1px solid #2d2d4a;margin-bottom:6px}
+.feat-name{font-weight:700;color:var(--gold);font-size:.75rem}
+.feat-desc{color:#94a3b8;font-size:.65rem;margin-top:3px;line-height:1.4}
+.cur{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.cur-item{text-align:center;background:var(--card);border-radius:8px;padding:6px 10px;min-width:50px}
+.cur-val{font-family:'Cinzel',serif;font-weight:700;color:var(--gold);font-size:1rem}
+.cur-lbl{font-size:.55rem;color:#64748b;text-transform:uppercase}
+.slot{display:flex;align-items:center;gap:4px;margin:3px 0}
+.slot-lbl{font-size:.65rem;color:#94a3b8;min-width:50px}
+.slot-dots{display:flex;gap:3px}
+.slot-dot{width:14px;height:14px;border-radius:50%;border:1.5px solid #475569;background:transparent}
+.slot-dot.used{background:var(--gold);border-color:var(--gold);box-shadow:0 0 4px rgba(212,175,55,.5)}
+.ft{text-align:center;padding:.75rem;font-size:.6rem;color:#334155}
+</style>
+</head>
+<body>
+<div id="loading"><div class="spinner"></div><h2>Đang kết nối...</h2><p style="color:#64748b;font-size:.75rem">Connecting to DM session</p></div>
+<div id="error"><h2>⚠️ Mất kết nối</h2><p>Đang thử kết nối lại...</p></div>
+<div id="sheet">
+<div class="hdr"><div class="cn" id="charName">—</div><div class="ci" id="charInfo">—</div><div class="live"><div class="ld"></div>TRỰC TIẾP</div></div>
+<div class="hp-c" id="hpCard"><div class="hp-l">❤️ HIT POINTS</div><div class="hp-bo"><div class="hp-bi" id="hpBar"></div><div class="hp-t" id="hpText">0/0</div></div>
+<div class="hp-n"><div style="text-align:center"><div class="hp-nl">Hiện Tại</div><div class="hp-nv" id="hpCur" style="color:#fca5a5">0</div></div><div style="text-align:center"><div class="hp-nl">Tối Đa</div><div class="hp-nv" id="hpMax" style="color:#94a3b8">0</div></div><div style="text-align:center"><div class="hp-nl">Temp</div><div class="hp-nv" id="hpTemp" style="color:#93c5fd">0</div></div></div></div>
+<div class="sg" id="statsGrid"></div>
+<div class="cr">
+<div class="cc"><div style="font-size:1rem;margin-bottom:2px">🛡️</div><div class="cv" id="ac">10</div><div class="cl">AC</div></div>
+<div class="cc"><div style="font-size:1rem;margin-bottom:2px">⚡</div><div class="cv" id="init">+0</div><div class="cl">Initiative</div></div>
+<div class="cc"><div style="font-size:1rem;margin-bottom:2px">👣</div><div class="cv" id="speed">30</div><div class="cl">Speed</div></div>
+</div>
+<div class="tabs" id="tabs">
+<div class="tab active" onclick="showTab('overview')">📋 Tổng Quan</div>
+<div class="tab" onclick="showTab('spells')">✨ Phép Thuật</div>
+<div class="tab" onclick="showTab('inventory')">🎒 Hành Trang</div>
+<div class="tab" onclick="showTab('features')">⭐ Đặc Điểm</div>
+</div>
+<div class="tp active" id="tab-overview">
+<div class="sec"><div class="st">TRẠNG THÁI</div><div class="sb" id="conditions"></div></div>
+<div class="sec"><div class="st">KỸ NĂNG</div><div class="sb" id="skillsList"></div></div>
+<div class="sec"><div class="st">SAVING THROWS</div><div class="sb" id="saves"></div></div>
+</div>
+<div class="tp" id="tab-spells">
+<div class="sec"><div class="st">SPELL SLOTS</div><div class="sb" id="spellSlots"></div></div>
+<div id="spellList"></div>
+</div>
+<div class="tp" id="tab-inventory">
+<div class="sec"><div class="st">TIỀN TỆ</div><div class="sb" id="currency"></div></div>
+<div class="sec"><div class="st">HÀNH TRANG</div><div class="sb" id="inventory"></div></div>
+</div>
+<div class="tp" id="tab-features">
+<div class="sec"><div class="st">ĐẶC ĐIỂM CHỦNG TỘC</div><div class="sb" id="racialTraits"></div></div>
+<div class="sec"><div class="st">ĐẶC ĐIỂM LỚP</div><div class="sb" id="classFeatures"></div></div>
+<div class="sec"><div class="st">THÀNH THẠO</div><div class="sb" id="proficiencies"></div></div>
+</div>
+<div class="ft">VTT Engine — Character Sheet Live View</div>
+</div>
+<script>
+const TOKEN_ID='__TOKEN_ID__';
+const SL={str:'STR',dex:'DEX',con:'CON',int:'INT',wis:'WIS',cha:'CHA'};
+const SK={acrobatics:'dex',animalHandling:'wis',arcana:'int',athletics:'str',deception:'cha',history:'int',insight:'wis',intimidation:'cha',investigation:'int',medicine:'wis',nature:'int',perception:'wis',performance:'cha',persuasion:'cha',religion:'int',sleightOfHand:'dex',stealth:'dex',survival:'wis'};
+function gm(s){return Math.floor((s-10)/2)}
+function fm(n){return n>=0?'+'+n:''+n}
+function showTab(id){document.querySelectorAll('.tp').forEach(e=>e.classList.remove('active'));document.querySelectorAll('.tab').forEach(e=>e.classList.remove('active'));document.getElementById('tab-'+id).classList.add('active');event.target.classList.add('active')}
+
+function renderSheet(t){
+document.getElementById('loading').style.display='none';
+document.getElementById('error').style.display='none';
+document.getElementById('sheet').style.display='block';
+document.title=t.name+' — Character Sheet';
+document.getElementById('charName').textContent=t.name||'—';
+document.getElementById('charInfo').textContent=(t.race||'')+' '+(t.class||'')+' • Cấp '+(t.level||1);
+// HP
+var p=Math.max(0,Math.min(100,(t.hp.current/t.hp.max)*100));
+var c=p>60?'#22c55e':p>30?'#eab308':'#ef4444';
+var g=p>60?'rgba(34,197,94,.3)':p>30?'rgba(234,179,8,.3)':'rgba(239,68,68,.4)';
+document.getElementById('hpBar').style.cssText='width:'+p+'%;background:linear-gradient(90deg,'+c+'dd,'+c+');box-shadow:0 0 16px '+g;
+document.getElementById('hpText').textContent=t.hp.current+' / '+t.hp.max;
+document.getElementById('hpCard').style.borderColor=c+'88';
+document.getElementById('hpCur').textContent=t.hp.current;
+document.getElementById('hpMax').textContent=t.hp.max;
+document.getElementById('hpTemp').textContent=t.hp.temp||0;
+// Stats
+var sg=document.getElementById('statsGrid');sg.innerHTML='';
+['str','dex','con','int','wis','cha'].forEach(function(k){var s=t.stats[k],m=gm(s);sg.innerHTML+='<div class="sc"><div class="sa">'+SL[k]+'</div><div class="sm">'+fm(m)+'</div><div class="ss">'+s+'</div></div>'});
+// Combat
+document.getElementById('ac').textContent=t.armorClass||10;
+document.getElementById('init').textContent=fm(gm(t.stats.dex));
+document.getElementById('speed').textContent=t.speed||30;
+// Conditions
+var cl=document.getElementById('conditions');
+if(!t.conditions||!t.conditions.length)cl.innerHTML='<div class="em">Không có trạng thái bất lợi</div>';
+else cl.innerHTML=t.conditions.map(function(c){return'<span class="ct" style="background:#6366f1;color:#fff">'+c+'</span>'}).join('');
+// Skills
+var sl=document.getElementById('skillsList');var sk=t.skills||{};
+sl.innerHTML=Object.entries(sk).map(function(e){var k=e[0],v=e[1],ab=SK[k]||'str',m=gm(t.stats[ab])+(v?(t.proficiencyBonus||2):0);return'<div class="si"><div class="sd'+(v?' a':'')+'"></div><span class="sn'+(v?' p':'')+'">'+k.replace(/([A-Z])/g,' $1').trim()+'</span><span class="smod'+(v?' p':'')+'">'+fm(m)+'</span></div>'}).join('');
+// Saving Throws
+var sv=document.getElementById('saves');var st=t.savingThrows||{};
+sv.innerHTML=['str','dex','con','int','wis','cha'].map(function(k){var p=st[k],m=gm(t.stats[k])+(p?(t.proficiencyBonus||2):0);return'<div class="si"><div class="sd'+(p?' a':'')+'"></div><span class="sn'+(p?' p':'')+'">'+SL[k]+'</span><span class="smod'+(p?' p':'')+'">'+fm(m)+'</span></div>'}).join('');
+// Spells
+var sp=t.spells||[];
+if(sp.length===0)document.getElementById('spellList').innerHTML='<div class="em">Không có phép thuật</div>';
+else{var byLv={};sp.forEach(function(s){var l=s.level||0;if(!byLv[l])byLv[l]=[];byLv[l].push(s)});
+var html='';Object.keys(byLv).sort().forEach(function(lv){html+='<div class="sec"><div class="st">'+(lv==0?'CANTRIPS':'CẤP '+lv)+'</div><div class="sb">';
+byLv[lv].forEach(function(s){html+='<div class="spell"><div class="spell-name">'+(s.prepared?'✅ ':'')+s.name+'</div><div class="spell-meta">'+s.school+' • '+s.castingTime+' • '+s.range+'</div>'+(s.description?'<div class="spell-desc">'+s.description.substring(0,150)+(s.description.length>150?'...':'')+'</div>':'')+'</div>'});
+html+='</div></div>'});document.getElementById('spellList').innerHTML=html}
+// Spell Slots
+var ss=t.spellSlots||{};var sshtml='';
+Object.keys(ss).forEach(function(lv){if(lv==0)return;var s=ss[lv];sshtml+='<div class="slot"><span class="slot-lbl">Cấp '+lv+'</span><div class="slot-dots">';
+for(var i=0;i<s.max;i++)sshtml+='<div class="slot-dot'+(i<s.current?' used':'')+'"></div>';
+sshtml+='</div></div>'});
+document.getElementById('spellSlots').innerHTML=sshtml||'<div class="em">Không có spell slots</div>';
+// Currency
+var cu=t.currency||{};
+document.getElementById('currency').innerHTML='<div class="cur">'+['cp','sp','ep','gp','pp'].map(function(k){return'<div class="cur-item"><div class="cur-val">'+(cu[k]||0)+'</div><div class="cur-lbl">'+k.toUpperCase()+'</div></div>'}).join('')+'</div>';
+// Inventory
+var inv=t.inventory||[];
+if(!inv.length)document.getElementById('inventory').innerHTML='<div class="em">Hành trang trống</div>';
+else{var icons={weapon:'⚔️',armor:'🛡️',consumable:'🧪',loot:'💎',gear:'🎒'};
+document.getElementById('inventory').innerHTML=inv.map(function(i){return'<div class="ii"><span>'+(icons[i.type]||'📦')+'</span><span style="flex:1">'+i.name+'</span>'+(i.qty>1?'<span style="color:#64748b;font-size:.65rem">×'+i.qty+'</span>':'')+(i.isEquipped?'<span class="ie">Equipped</span>':'')+'</div>'}).join('')}
+// Features
+var rf=t.racialTraits||[];
+document.getElementById('racialTraits').innerHTML=rf.length?rf.map(function(f){return'<div class="feat"><div class="feat-name">'+f.name+'</div><div class="feat-desc">'+f.description+'</div></div>'}).join(''):'<div class="em">Không có</div>';
+var cf=t.classFeatures||[];
+document.getElementById('classFeatures').innerHTML=cf.length?cf.map(function(f){return'<div class="feat"><div class="feat-name">'+f.name+(f.selected?' ('+f.selected+')':'')+'</div><div class="feat-desc">'+f.description+'</div></div>'}).join(''):'<div class="em">Không có</div>';
+// Proficiencies
+var pr=t.proficiencies||{};
+var prhtml='';
+if(pr.armor&&pr.armor.length)prhtml+='<div style="margin-bottom:6px"><b style="color:var(--gold);font-size:.65rem">Giáp:</b> <span style="font-size:.65rem;color:#94a3b8">'+pr.armor.join(', ')+'</span></div>';
+if(pr.weapons&&pr.weapons.length)prhtml+='<div style="margin-bottom:6px"><b style="color:var(--gold);font-size:.65rem">Vũ Khí:</b> <span style="font-size:.65rem;color:#94a3b8">'+pr.weapons.join(', ')+'</span></div>';
+if(pr.tools&&pr.tools.length)prhtml+='<div style="margin-bottom:6px"><b style="color:var(--gold);font-size:.65rem">Công Cụ:</b> <span style="font-size:.65rem;color:#94a3b8">'+pr.tools.join(', ')+'</span></div>';
+if(pr.languages&&pr.languages.length)prhtml+='<div style="margin-bottom:6px"><b style="color:var(--gold);font-size:.65rem">Ngôn Ngữ:</b> <span style="font-size:.65rem;color:#94a3b8">'+pr.languages.join(', ')+'</span></div>';
+document.getElementById('proficiencies').innerHTML=prhtml||'<div class="em">Không có</div>';
+}
+
+// Polling instead of SSE — works through any proxy/tunnel
+var POLL_URL='/api/data/'+encodeURIComponent(TOKEN_ID);
+var polling=null;
+function poll(){
+fetch(POLL_URL).then(function(r){return r.json()}).then(function(data){
+if(data&&data.id){renderSheet(data)}
+else{var el=document.getElementById('loading');if(el.style.display!=='none'){el.querySelector('h2').textContent='Đã kết nối!';el.querySelector('p').textContent='Đang chờ DM cập nhật...'}}
+}).catch(function(err){
+console.log('[Sheet] Poll error:',err);
+document.getElementById('error').style.display='block';
+document.getElementById('loading').style.display='none';
+});
+}
+poll();
+polling=setInterval(poll,2000);
+</script>
+</body>
+</html>
